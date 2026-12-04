@@ -1,0 +1,68 @@
+{
+  "_note": "KGTest 领域预设（由 kgtest-experiment-watch 迁移而来）。创建任务时把 session_id 填为发起对话的 CODEBUDDY_SESSION_ID；Windows 上 probe 使用 Git Bash 绝对路径，Linux 主机改成 ['bash','-c',...]。",
+  "task_id": "kgtest",
+  "name": "KGTest 实验巡检与自动修复",
+  "description": "监督 gw-computer 上的 TestGenEval-Lite 消融实验，异常时回原对话诊断修复，修完继续巡检。",
+  "goal": "143 个 cell 全部产出 report.json；paused cell 原样续跑，已完成 cell 绝不重跑。",
+  "analysis": "完成判据是 report.json 而非 status.json；rc1 上升含 pause→resume 环路不是失败数；一次 LLM 调用可 400s 不写日志，停滞必须叠加 fresh_min 排除假阳性；网关非 200 与 ssh 失败是真异常。",
+  "session_id": "",
+  "probe": [
+    "D:/01-App/01_Dev_Tools/Git/usr/bin/bash.exe",
+    "-c",
+    "ssh -o ConnectTimeout=15 gw@gw-computer 'bash -s' < /c/Users/Amber/.codebuddy/skills/agent-watch/scripts/kgtest_remote_progress.sh"
+  ],
+  "probe_timeout_s": 120,
+  "interval_s": 3600,
+  "cooldown_s": 1800,
+  "rules": [
+    {
+      "id": "ssh_fail",
+      "kind": "exit_nonzero",
+      "countermeasure": "按 references/kgtest.md 诊断网络/ssh，汇报当前进度。",
+      "prompt": "【KGTest 巡检】ssh 到 gw-computer 失败。请用 references/kgtest.md 诊断网络/ssh，并汇报当前进度。处理后不用重启监督，automation 会继续巡检。"
+    },
+    {
+      "id": "gw8630_down",
+      "kind": "not_contains",
+      "pattern": "gw8630=200",
+      "countermeasure": "用默认 config.json 重启 8630，验证 /v1/models=200 与 chat smoke，核对进程启动时间晚于补丁时间。",
+      "prompt": "【KGTest 巡检】8630 网关挂了。按 references/kgtest.md 用默认 config.json 重启并验证 /v1/models=200 与 chat smoke；确认进程启动时间晚于补丁时间。不要重跑已 done 的 cell。处理后继续监督。"
+    },
+    {
+      "id": "gw8632_down",
+      "kind": "not_contains",
+      "pattern": "gw8632=200",
+      "countermeasure": "用 gw_gxp_config.json + gw_gxp_endpoints.json 重启 8632 并验证。",
+      "prompt": "【KGTest 巡检】8632 网关挂了。按 references/kgtest.md 用 gw_gxp_config.json + gw_gxp_endpoints.json 重启并验证。处理后继续监督。"
+    },
+    {
+      "id": "fresh",
+      "kind": "regex",
+      "pattern": "fresh_min=([0-9]|1[0-9]|20)\\b",
+      "action": "log"
+    },
+    {
+      "id": "stall",
+      "kind": "metric_stall",
+      "metric": "done",
+      "pattern": "done=(\\d+)",
+      "checks": 3,
+      "require_not": ["fresh"],
+      "countermeasure": "检查网关、容器、worker 池；保留 status.json 的 paused 与 kg.db 续跑 cell；绝不重跑已有 report.json 的 cell。",
+      "prompt": "【KGTest 巡检】done 连续 30 分钟无进展且 worker 日志陈旧。检查网关、容器、worker 池；按 references/kgtest.md 恢复 paused cell（保留 status.json 的 paused、不要删 kg.db）。绝不重跑已有 report.json 的 cell。修复后汇报 done/miss，automation 会继续监督。"
+    },
+    {
+      "id": "complete",
+      "kind": "completion",
+      "pattern": "miss=0",
+      "action": "complete",
+      "countermeasure": "汇总 done/miss，并用 automation_update 停止 watch:kgtest automation。",
+      "prompt": "【KGTest 巡检】所有 cell 已完成。请汇总 done/miss，并用 automation_update 停止 watch:kgtest automation。"
+    }
+  ],
+  "callback": {
+    "model": "hy4flash-free",
+    "timeout_s": 600,
+    "max_failures": 3
+  }
+}
