@@ -110,6 +110,18 @@ AI 从用户一句话中抽取，不需要用户手写。`setup` 会生成 `prob
 - `complete` 动作会把状态置 `completed`，之后 tick 直接跳过；AI 被回调后应负责暂停/删除 automation。
 - `run <id>` 是本地循环模式，仅适用于子进程不会被回收的环境；本环境不要用。
 
+### automation_update 不可用时的交接模板（实测）
+
+`automation_update` 是 deferred tool：主会话一般能用 `ToolSearch` 加载，但某些子智能体/会话的工具集里没有它。遇到时**不要**尝试 `nohup`/`setsid`/`schtasks`/后台 CLI 等替代方案（本环境都不持久或被沙箱拦截），按下面方式收尾：
+
+1. 仍完成 `setup` → `probe` → `tick` 验证，保证 `~/.codebuddy/agent-watch/<task_id>/` 下配置完整。
+2. 在回复里原样给出 `setup` 输出的 `automation` 字段（name / rrule / skills / cwds / prompt），并明确写「automation 尚未创建，需要你在主会话用 `automation_update` 建立」，不要让用户误以为监督已经在跑。
+3. 给出手动巡检命令：
+   ```bash
+   bash "C:/Users/Amber/.skills-manager/skills/agent-watch/scripts/watchctl.sh" tick <task_id>
+   ```
+4. 不要删除或改动已生成的任务配置；用户在主会话建好 automation 后它会被自动读取。
+
 ## 环境陷阱（实测）
 
 - 从工具调用启动的子进程随调用结束被回收；`nohup &`、Python `DETACHED_PROCESS` 都不持久。`setsid`、`flock` 不存在，`schtasks.exe` 在沙箱黑名单。持久化只有 IDE automation。

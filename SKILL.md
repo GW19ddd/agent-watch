@@ -37,7 +37,8 @@ description: 通用后台任务监督与 AI 回调闭环（Agent Watch）。任�
 3. **建立后台监督**。用户说「开启后台/自动监控/继续监督」即明确授权，用 `automation_update` 的 `suggested create` 创建：
    - `name`: `watch:<task_id>`、`rrule`: `FREQ=HOURLY;INTERVAL=1`（IDE 不支持分钟级；用户要求更密时说明该限制）、`skills`: `["agent-watch"]`、`cwds` 用 `setup` 输出的值；
    - `prompt` 用 `setup` 输出的那段（含 `watchctl.sh tick <task_id>` 绝对路径）。
-4. **回报**：task_id、automation id、探测到什么、每条规则对应的对策、停止方式。
+   - **工具不可用时的降级路径**：`automation_update` 是 deferred tool，必须先 `ToolSearch` 拿到 schema 再调用。若当前会话/子智能体的工具检索里确实没有它，不要用 `nohup`/`setsid`/`schtasks`/后台 CLI 等方式绕过（这些在本环境都不持久或被黑名单拦截）；把 `setup` 输出的 `automation` 字段原样交给用户，明确说明「配置与探测已就绪，但 automation 尚未创建」，请用户在主会话用 `automation_update` 创建。任务配置保留在 `~/.codebuddy/agent-watch/<task_id>/`，用户建好 automation 后自动接管。完整交接模板见 `references/runbook.md`。
+4. **回报**：task_id、automation id（若未创建则明确标注「未创建，待用户在主会话建立」）、探测到什么、每条规则对应的对策、停止方式。
 5. **被回调时**（监督发现问题，原对话被唤醒）：读取 prompt 里的目标/分析/快照/对策 → 诊断并执行对策 → `watchctl.sh status <task_id>` 确认 → 视情况更新规则；**不要停止 automation，除非任务已完成**。绝不重跑已成功完成的单元。
 6. **完成**：`completion` 规则命中会把状态置 `completed`，AI 收到回调后汇总结果并用 `automation_update` 停止 automation。
 
