@@ -129,4 +129,5 @@ AI 从用户一句话中抽取，不需要用户手写。`setup` 会生成 `prob
 - WindowsApps 的 `python`/`python3` 是占位程序（退出码 49）；用 `py -3`。
 - 探测必须只读幂等；修复动作放在回调后的 AI 侧，避免 tick 重入造成重复副作用。
 - 不要把「计数上升」直接当异常： KGTest 的 `rc1` 含 pause→resume 环路；停滞判定要叠加日志新鲜度（`require_not` 一个 `fresh` 规则）。
+- **CodeBuddy 的 skill 加载器在当前环境不跟随符号链接**：Skills Manager 把 skill 部署成 `~/.codebuddy/skills/<name> -> ~/.skills-manager/skills/<name>` 的链接后，`Skill` 工具会报 `Can not find skill`（`academic-paper` 等所有链接 skill 同样受影响）。修复方式：在 `~/.codebuddy/skills/<name>` 放**真实目录**（从中央库复制），保留中央库/公开仓库为真相源；不要只靠 `skills deploy` 的符号链接。当前会话的 skill 列表是启动时快照，改完需新开会话才能验证 `Skill` 工具加载。
 - 不要删除 `.codebuddy/`。
